@@ -67,12 +67,30 @@ class SubtitleController(
     // generating a fresh (numbered) one — see [rawTrackLabel].
     private val pathToLabel = HashMap<String, String>()
 
+    /**
+     * Host-app hook: subtitle files to auto-attach AND auto-select for the playing item (the app's own
+     * folder-matched subtitles). Called with the item's title, year, season and episode after its
+     * previously downloaded subtitles are re-listed. An empty list attaches nothing.
+     */
+    var autoAttachProvider: ((title: String?, year: Int?, season: Int?, episode: Int?) -> List<OwnTVPlayer.ExternalSub>)? = null
+
+    // One-shot guard for [autoAttachProvider]: ExoPlayer's first-frame hook re-fires onVodFileLoaded
+    // after every side-load re-prepare, so the auto-attach must run once per load or the subtitle is
+    // re-added in a loop and flickers on/off. Keyed on the Context INSTANCE: each setMovie/setEpisode is
+    // a new object, so replaying the same title re-arms the guard while a load's re-fires stay guarded.
+    private var autoAttachedContext: Context? = null
+
+    // A VOD file finished loading before the item context was set: the movie/series play paths call
+    // player.play() first and setMovie/setEpisode only after an awaited metadata lookup, so the load
+    // hook can fire while _current is still null. Remember that load and restore once the context lands.
+    private var pendingVodRestore = false
+
     private val folder = LocalSubtitleFolder(player.appContext)
 
     init {
         // Re-list a title's previously downloaded subtitles whenever its file finishes loading.
         // They're attached but not selected — the user re-picks.
-        player.onVodFileLoaded = { restoreForCurrentItem() }
+        player.onVodFileLoaded = { onVodFileLoaded() }
         // When the active subtitle changes, apply ITS remembered offset (never another release's);
         // when the user adjusts timing, persist it under the exact subtitle identity.
         player.onActiveSubtitleChanged = { identity -> applyRememberedTiming(identity) }
@@ -112,6 +130,7 @@ class SubtitleController(
             tmdbId = tmdbId,
             localFilePath = localFilePath,
         )
+        resumePendingVodLoad()
     }
 
     fun setEpisode(profileId: Long, show: SeriesEntity, episode: EpisodeEntity, parentTmdbId: Long?, localFilePath: String? = null) {
@@ -127,9 +146,27 @@ class SubtitleController(
             tmdbId = parentTmdbId,
             localFilePath = localFilePath,
         )
+        resumePendingVodLoad()
     }
 
-    fun clear() { _current.value = null }
+    fun clear() {
+        _current.value = null
+        pendingVodRestore = false
+        autoAttachedContext = null
+    }
+
+    /** The player's VOD file-load hook: remember a load that beat the context, else restore now. */
+    private fun onVodFileLoaded() {
+        if (_current.value == null) { pendingVodRestore = true; return }
+        restoreForCurrentItem()
+    }
+
+    /** The context arrived after the file already loaded: finish the restore it missed. */
+    private fun resumePendingVodLoad() {
+        if (!pendingVodRestore) return
+        pendingVodRestore = false
+        restoreForCurrentItem()
+    }
 
     /** True when the active profile can search/download (signed in to OpenSubtitles). */
     fun isSignedIn(): Boolean {
@@ -354,27 +391,43 @@ class SubtitleController(
 
     /** Re-attach (unselected) every subtitle previously downloaded for the current item, on file load. */
     private fun restoreForCurrentItem() {
-        val ctx = _current.value ?: return
+        val ctx = _current.value
+        if (ctx == null) { pendingVodRestore = true; return }
+        // The one-shot auto-attach decision is taken here, before the launch, so two hook fires that
+        // overlap while the restore is still reading the database cannot both attach.
+        val runAutoAttach = autoAttachedContext !== ctx
+        if (runAutoAttach) autoAttachedContext = ctx
         scope.launch {
             val subs = runCatching { repository.restoreForContent(ctx.profileId, ctx.contentKey) }.getOrNull().orEmpty()
-            if (subs.isEmpty()) {
-                autoLoadFromFolder(ctx)
+            subs.forEach { pathToKey[it.path] = it.subtitleKey } // timing identities
+            val taken = labelsInUse()
+            if (subs.isNotEmpty()) {
+                // Labels accumulate across the batch, not just against the player: these are all attached
+                // in one pass, so the player's list can't yet tell the second Korean sub about the first.
+                player.restoreExternalSubtitles(
+                    subs.map { s ->
+                        OwnTVPlayer.ExternalSub(
+                            path = s.path,
+                            title = rawTrackLabel(s, taken).also(taken::add),
+                            lang = s.language,
+                            source = s.playerSource(),
+                        )
+                    },
+                )
+            }
+            if (!runAutoAttach) return@launch
+            // Host-app folder subtitles, once per load: the first match is attached AND selected (plays
+            // with the video); any further matches ride along unselected in the Subtitles list. Runs even
+            // when nothing was previously downloaded for this item.
+            val auto = runCatching { autoAttachProvider?.invoke(ctx.title, ctx.year, ctx.season, ctx.episode) }
+                .getOrNull().orEmpty()
+            if (auto.isNotEmpty()) {
+                player.addExternalSubtitle(auto.first().path, auto.first().title, auto.first().lang, auto.first().source)
+                if (auto.size > 1) player.restoreExternalSubtitles(auto.drop(1))
                 return@launch
             }
-            subs.forEach { pathToKey[it.path] = it.subtitleKey } // timing identities
-            // Labels accumulate across the batch, not just against the player: these are all attached
-            // in one pass, so the player's list can't yet tell the second Korean sub about the first.
-            val taken = labelsInUse()
-            player.restoreExternalSubtitles(
-                subs.map { s ->
-                    OwnTVPlayer.ExternalSub(
-                        path = s.path,
-                        title = rawTrackLabel(s, taken).also(taken::add),
-                        lang = s.language,
-                        source = s.playerSource(),
-                    )
-                },
-            )
+            // No host-app match: the built-in "Find in folder" automatic load stays the fallback.
+            if (subs.isEmpty()) autoLoadFromFolder(ctx)
         }
     }
 
