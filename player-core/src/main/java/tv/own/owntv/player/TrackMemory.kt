@@ -28,15 +28,40 @@ internal object TrackMemory {
     /**
      * What to do with subtitles. [allowImage] is false where a bitmap subtitle would cost an engine
      * handoff (mpv VOD) or cannot be drawn at all (mpv live) — a remembered choice never triggers that.
+     *
+     * Custom 버전17: among the tracks of the target language the pick is made by [SubtitleAutoPick]
+     * (non-forced, non-SDH first; identical bare tracks take the second one). The target language is
+     * the remembered per-item choice, else the global [preferredLang], else the language of the track
+     * the engine already picked on its own — so a first play of a file with [forced, full, SDH] Korean
+     * tracks no longer stays on the empty forced track mpv/exo chose.
      */
-    fun subtitleAction(tracks: List<TrackOption>, choice: String?, allowImage: Boolean): SubtitleAction {
-        if (choice.isNullOrBlank()) return SubtitleAction.None
+    fun subtitleAction(
+        tracks: List<TrackOption>,
+        choice: String?,
+        allowImage: Boolean,
+        preferredLang: String = "",
+    ): SubtitleAction {
         if (choice == PlaybackPrefsStore.SUBTITLES_OFF) {
             return if (tracks.any { it.selected }) SubtitleAction.Off else SubtitleAction.None
         }
-        if (tracks.any { it.selected && subtitleLanguageMatches(choice, it.lang) }) return SubtitleAction.None
-        val track = tracks.firstOrNull { subtitleLanguageMatches(choice, it.lang) && (allowImage || !it.image) }
-        return track?.let { SubtitleAction.Select(it) } ?: SubtitleAction.None
+        val remembered = choice?.takeIf { it.isNotBlank() }
+        val selected = tracks.firstOrNull { it.selected }
+        val targetLang = remembered
+            ?: preferredLang.takeIf { it.isNotBlank() }
+            ?: selected?.lang?.takeIf { it.isNotBlank() }
+            ?: return SubtitleAction.None
+        // Nothing was asked for this language and the engine picked another one (an attached
+        // external subtitle, or its own fallback pick): leave that pick alone.
+        if (remembered == null && selected != null && !subtitleLanguageMatches(targetLang, selected.lang)) {
+            return SubtitleAction.None
+        }
+        val candidates = tracks
+            .filter { subtitleLanguageMatches(targetLang, it.lang) && (allowImage || !it.image) }
+            .map { SubtitleAutoPick.Candidate(it.mpvId, it.label, it.forced, it.hearingImpaired, it.image) }
+        val pick = SubtitleAutoPick.pick(candidates) ?: return SubtitleAction.None
+        if (selected?.mpvId == pick.id) return SubtitleAction.None
+        val track = tracks.firstOrNull { it.mpvId == pick.id } ?: return SubtitleAction.None
+        return SubtitleAction.Select(track)
     }
 }
 
@@ -59,7 +84,7 @@ internal class TrackRecall(val key: String) {
         loaded = true
     }
 
-    /** Apply whichever half is ready. [allowImage]: see [TrackMemory.subtitleAction]. */
+    /** Apply whichever half is ready. [allowImage] / [preferredSubLang]: see [TrackMemory.subtitleAction]. */
     fun apply(
         audioTracks: List<TrackOption>,
         subTracks: List<TrackOption>,
@@ -67,6 +92,7 @@ internal class TrackRecall(val key: String) {
         selectAudio: (Int) -> Unit,
         subtitlesOff: () -> Unit,
         selectSubtitle: (Int) -> Unit,
+        preferredSubLang: String = "",
     ) {
         if (!loaded) return
         if (!audioDone && audioTracks.isNotEmpty()) {
@@ -75,7 +101,7 @@ internal class TrackRecall(val key: String) {
         }
         if (!subDone && subTracks.isNotEmpty()) {
             subDone = true
-            when (val action = TrackMemory.subtitleAction(subTracks, sub, allowImage)) {
+            when (val action = TrackMemory.subtitleAction(subTracks, sub, allowImage, preferredSubLang)) {
                 TrackMemory.SubtitleAction.None -> Unit
                 TrackMemory.SubtitleAction.Off -> subtitlesOff()
                 is TrackMemory.SubtitleAction.Select -> selectSubtitle(action.track.mpvId)

@@ -1083,12 +1083,54 @@ class ExoSubtitleEngine(
                         lang = format.language,
                         typeIndex = id,
                         labelKind = TrackLabelKind.SUBTITLE,
+                        // Custom 버전17: forced / SDH flags so the auto picker can choose the full track.
+                        forced = (format.selectionFlags and C.SELECTION_FLAG_FORCED) != 0,
+                        hearingImpaired = (format.roleFlags and
+                            (C.ROLE_FLAG_CAPTION or C.ROLE_FLAG_DESCRIBES_MUSIC_AND_SOUND)) != 0,
                     ),
                 )
                 id++
             }
         }
         callbacks.onTextTracks(out)
+    }
+
+    /** One text track flattened in declaration order, with what the smart subtitle pick looks at. */
+    private data class TextTrack(
+        val group: TrackGroup,
+        val index: Int,
+        val lang: String?,
+        val label: String,
+        val forced: Boolean,
+        val sdh: Boolean,
+        val image: Boolean,
+    )
+
+    private fun textTrackInfo(group: TrackGroup, index: Int): TextTrack {
+        val format = group.getTrackFormat(index)
+        val mime = format.sampleMimeType
+        val image = mime == androidx.media3.common.MimeTypes.APPLICATION_PGS ||
+            mime == androidx.media3.common.MimeTypes.APPLICATION_VOBSUB ||
+            mime == androidx.media3.common.MimeTypes.APPLICATION_DVBSUBS
+        return TextTrack(
+            group = group.mediaTrackGroup,
+            index = index,
+            lang = format.language,
+            label = format.label.orEmpty(),
+            forced = (format.selectionFlags and C.SELECTION_FLAG_FORCED) != 0,
+            sdh = (format.roleFlags and (C.ROLE_FLAG_CAPTION or C.ROLE_FLAG_DESCRIBES_MUSIC_AND_SOUND)) != 0,
+            image = image,
+        )
+    }
+
+    /** Custom 버전17: among the tracks matching [lang], take the full non-forced non-SDH one ([SubtitleAutoPick]). */
+    private fun pickTextTrack(textTracks: List<TextTrack>, lang: String): TextTrack? {
+        val candidates = textTracks.mapIndexedNotNull { ordinal, tt ->
+            if (!subtitleLanguageMatches(lang, tt.lang)) return@mapIndexedNotNull null
+            SubtitleAutoPick.Candidate(ordinal, tt.label, tt.forced, tt.sdh, tt.image)
+        }
+        val picked = SubtitleAutoPick.pick(candidates) ?: return null
+        return textTracks.getOrNull(picked.id)
     }
 
     /** Force-select the image subtitle track that matches the one the user picked in mpv's list:
@@ -1115,12 +1157,11 @@ class ExoSubtitleEngine(
             return // its track hasn't appeared in this update yet — wait for the next onTracksChanged
         }
         // Flatten text tracks in declaration order so the mpv sub ordinal lines up with ExoPlayer's.
-        data class TextTrack(val group: TrackGroup, val index: Int, val lang: String?)
         val textTracks = ArrayList<TextTrack>()
         for (group in tracks.groups) {
             if (group.type != C.TRACK_TYPE_TEXT) continue
             for (i in 0 until group.length) {
-                textTracks.add(TextTrack(group.mediaTrackGroup, i, group.getTrackFormat(i).language))
+                textTracks.add(textTrackInfo(group.mediaTrackGroup, i))
             }
         }
         if (textTracks.isEmpty()) return
@@ -1128,9 +1169,9 @@ class ExoSubtitleEngine(
         // this handoff path used to disable the text renderer after Media3 selected it.
         // Blank preference or no matching track leaves subtitles off rather than choosing randomly.
         if (pendingSubTypeIndex < 0 && pendingSubLang == null) {
-            val preferred = prefSubLang.takeIf { it.isNotBlank() }?.let { wanted ->
-                textTracks.firstOrNull { subtitleLanguageMatches(wanted, it.lang) }
-            }
+            // Custom 버전17: the preference picks the full track, not the first same-language one
+            // (which is the forced, empty track on a [forced, full, SDH] release).
+            val preferred = prefSubLang.takeIf { it.isNotBlank() }?.let { wanted -> pickTextTrack(textTracks, wanted) }
             val builder = p.trackSelectionParameters.buildUpon()
             if (preferred == null) {
                 builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
@@ -1150,7 +1191,7 @@ class ExoSubtitleEngine(
         // with nothing on screen to say so.
         val target = textTracks.getOrNull(pendingSubTypeIndex)
             ?.takeIf { pendingSubLang == null || it.lang.equals(pendingSubLang, ignoreCase = true) }
-            ?: pendingSubLang?.let { lang -> textTracks.firstOrNull { it.lang.equals(lang, ignoreCase = true) } }
+            ?: pendingSubLang?.let { lang -> pickTextTrack(textTracks, lang) }
             ?: textTracks.singleOrNull()
         if (target == null) {
             android.util.Log.w(TAG, "no text track matches the picked subtitle (index=$pendingSubTypeIndex lang=$pendingSubLang) — leaving subtitles off")

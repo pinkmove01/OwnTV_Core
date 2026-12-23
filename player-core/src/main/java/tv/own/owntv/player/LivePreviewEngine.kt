@@ -2938,6 +2938,8 @@ class LivePreviewEngine(
             selectAudio = ::applyAudioTrack,
             subtitlesOff = ::applySubtitlesOff,
             selectSubtitle = ::applySubtitleTrack,
+            // Custom 버전17: smart subtitle pick also when nothing was remembered for this channel.
+            preferredSubLang = prefSubLang,
         )
     }
 
@@ -3056,6 +3058,11 @@ class LivePreviewEngine(
                             lang = lang,
                             typeIndex = tId,
                             labelKind = TrackLabelKind.SUBTITLE,
+                            // Custom 버전17: forced / SDH flags for the smart subtitle pick and the hint.
+                            forced = (f.selectionFlags and androidx.media3.common.C.SELECTION_FLAG_FORCED) != 0,
+                            hearingImpaired = (f.roleFlags and
+                                (androidx.media3.common.C.ROLE_FLAG_CAPTION or
+                                    androidx.media3.common.C.ROLE_FLAG_DESCRIBES_MUSIC_AND_SOUND)) != 0,
                         ),
                     )
                     tSel.add(TextSel(tId, group.mediaTrackGroup, i)); tId++

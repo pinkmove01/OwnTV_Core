@@ -82,6 +82,11 @@ data class TrackOption(
     val lang: String? = null,
     val typeIndex: Int = -1,
     val labelKind: TrackLabelKind = TrackLabelKind.AUDIO,
+    /** Matroska/MP4 forced flag: mpv `track-list/N/forced`, ExoPlayer `SELECTION_FLAG_FORCED`. */
+    val forced: Boolean = false,
+    /** Hearing-impaired / SDH flag: mpv `track-list/N/hearing-impaired`, ExoPlayer ROLE_FLAG_CAPTION /
+     *  ROLE_FLAG_DESCRIBES_MUSIC_AND_SOUND. Used by [SubtitleAutoPick] and the track label hint. */
+    val hearingImpaired: Boolean = false,
 )
 
 /** Image-based subtitle codecs. They carry no text, so the app-drawn (direct render) overlay can't show
@@ -4582,6 +4587,8 @@ class OwnTVPlayer(
             selectAudio = ::applyAudioTrack,
             subtitlesOff = ::applySubtitlesOff,
             selectSubtitle = ::applySubtitleTrack,
+            // Custom 버전17: the smart pick also runs when the item remembers no subtitle language.
+            preferredSubLang = prefSubLang,
         )
     }
 
@@ -5495,6 +5502,10 @@ class OwnTVPlayer(
             // Image-based subtitle (PGS/VOBSUB/DVB): mpv's direct path can't draw it — on VOD, selecting
             // it hands playback to ExoPlayer. typeIndex lines the pick up with ExoPlayer's track order.
             val image = type == "sub" && codec?.lowercase() in BITMAP_SUB_CODECS
+            // Custom 버전17: Matroska forced / hearing-impaired flags (SDH) of a subtitle track, so the
+            // auto picker can skip an empty forced track and the SDH track and the sheet can name them.
+            val forced = type == "sub" && m.getPropertyBoolean("track-list/$i/forced") == true
+            val hearingImpaired = type == "sub" && m.getPropertyBoolean("track-list/$i/hearing-impaired") == true
             out.add(
                 TrackOption(
                     label = title.orEmpty(),
@@ -5505,6 +5516,8 @@ class OwnTVPlayer(
                     lang = lang,
                     typeIndex = typeIndex,
                     labelKind = if (type == "sub") TrackLabelKind.SUBTITLE else TrackLabelKind.AUDIO,
+                    forced = forced,
+                    hearingImpaired = hearingImpaired,
                 ),
             )
             typeIndex++

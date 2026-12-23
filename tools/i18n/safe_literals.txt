@@ -7767,7 +7767,7 @@
 1	technical	player-core/src/main/java/tv/own/owntv/player/OwnTVPlayer.kt	stereo
 3	log	player-core/src/main/java/tv/own/owntv/player/OwnTVPlayer.kt	stop
 2	technical	player-core/src/main/java/tv/own/owntv/player/OwnTVPlayer.kt	stream-lavf-o
-5	protocol	player-core/src/main/java/tv/own/owntv/player/OwnTVPlayer.kt	sub
+7	protocol	player-core/src/main/java/tv/own/owntv/player/OwnTVPlayer.kt	sub
 2	technical	player-core/src/main/java/tv/own/owntv/player/OwnTVPlayer.kt	sub-add
 1	technical	player-core/src/main/java/tv/own/owntv/player/OwnTVPlayer.kt	sub-auto=no
 1	technical	player-core/src/main/java/tv/own/owntv/player/OwnTVPlayer.kt	sub-create-cc-track
@@ -7791,6 +7791,8 @@
 1	technical	player-core/src/main/java/tv/own/owntv/player/OwnTVPlayer.kt	track-list/$i/codec
 1	technical	player-core/src/main/java/tv/own/owntv/player/OwnTVPlayer.kt	track-list/$i/demux-fps
 1	technical	player-core/src/main/java/tv/own/owntv/player/OwnTVPlayer.kt	track-list/$i/demux-h
+1	technical	player-core/src/main/java/tv/own/owntv/player/OwnTVPlayer.kt	track-list/$i/forced
+1	technical	player-core/src/main/java/tv/own/owntv/player/OwnTVPlayer.kt	track-list/$i/hearing-impaired
 1	protocol	player-core/src/main/java/tv/own/owntv/player/OwnTVPlayer.kt	track-list/$i/hls-bitrate
 3	protocol	player-core/src/main/java/tv/own/owntv/player/OwnTVPlayer.kt	track-list/$i/id
 1	technical	player-core/src/main/java/tv/own/owntv/player/OwnTVPlayer.kt	track-list/$i/lang
@@ -8052,6 +8054,21 @@
 1	technical	player-core/src/main/java/tv/own/owntv/player/StreamInfo.kt	$width×$height
 1	technical	player-core/src/main/java/tv/own/owntv/player/StreamInfo.kt	5.1
 1	technical	player-core/src/main/java/tv/own/owntv/player/StreamInfo.kt	7.1
+1	technical	player-core/src/main/java/tv/own/owntv/player/SubtitleAutoPick.kt	\0
+1	regex	player-core/src/main/java/tv/own/owntv/player/SubtitleAutoPick.kt	[^\\p{L}\\p{N}]+
+1	regex	player-core/src/main/java/tv/own/owntv/player/SubtitleAutoPick.kt	\\s+
+1	technical	player-core/src/main/java/tv/own/owntv/player/SubtitleAutoPick.kt	cc
+1	technical	player-core/src/main/java/tv/own/owntv/player/SubtitleAutoPick.kt	forced
+1	technical	player-core/src/main/java/tv/own/owntv/player/SubtitleAutoPick.kt	hearing
+1	technical	player-core/src/main/java/tv/own/owntv/player/SubtitleAutoPick.kt	hi
+1	technical	player-core/src/main/java/tv/own/owntv/player/SubtitleAutoPick.kt	ho
+1	technical	player-core/src/main/java/tv/own/owntv/player/SubtitleAutoPick.kt	impaired
+1	technical	player-core/src/main/java/tv/own/owntv/player/SubtitleAutoPick.kt	sdh
+1	technical	player-core/src/main/java/tv/own/owntv/player/SubtitleAutoPick.kt	signs
+1	technical	player-core/src/main/java/tv/own/owntv/player/SubtitleAutoPick.kt	songs
+1	technical	player-core/src/main/java/tv/own/owntv/player/SubtitleAutoPick.kt	강제
+1	technical	player-core/src/main/java/tv/own/owntv/player/SubtitleAutoPick.kt	청각
+1	technical	player-core/src/main/java/tv/own/owntv/player/SubtitleAutoPick.kt	해설
 1	technical	player-core/src/main/java/tv/own/owntv/player/SubtitleFonts.kt	Dancing Script
 1	technical	player-core/src/main/java/tv/own/owntv/player/SubtitleFonts.kt	Lora
 1	technical	player-core/src/main/java/tv/own/owntv/player/SubtitleFonts.kt	Playfair Display
@@ -8114,6 +8131,7 @@
 1	technical	player-core/src/main/java/tv/own/owntv/player/SubtitleShift.kt	vtt
 1	technical	player-core/src/main/java/tv/own/owntv/player/SubtitleShift.kt	webvtt
 2	technical	player-core/src/main/java/tv/own/owntv/player/SurfaceFrameRate.kt	DEPRECATION
+2	empty	player-core/src/main/java/tv/own/owntv/player/TrackMemory.kt	\0
 1	technical	player-core/src/main/java/tv/own/owntv/player/VideoQuality.kt	video/
 1	log	player-core/src/main/java/tv/own/owntv/player/VolumeBoost.kt	volume boost failed: ${it.javaClass.simpleName}
 1	log	player-core/src/main/java/tv/own/owntv/player/VolumeBoost.kt	volume boost unavailable: ${it.javaClass.simpleName}
