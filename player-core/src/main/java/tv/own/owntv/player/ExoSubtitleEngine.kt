@@ -1106,7 +1106,7 @@ class ExoSubtitleEngine(
         val image: Boolean,
     )
 
-    private fun textTrackInfo(group: TrackGroup, index: Int): TextTrack {
+    private fun textTrackInfo(group: Tracks.Group, index: Int): TextTrack {
         val format = group.getTrackFormat(index)
         val mime = format.sampleMimeType
         val image = mime == androidx.media3.common.MimeTypes.APPLICATION_PGS ||
@@ -1161,7 +1161,7 @@ class ExoSubtitleEngine(
         for (group in tracks.groups) {
             if (group.type != C.TRACK_TYPE_TEXT) continue
             for (i in 0 until group.length) {
-                textTracks.add(textTrackInfo(group.mediaTrackGroup, i))
+                textTracks.add(textTrackInfo(group, i))
             }
         }
         if (textTracks.isEmpty()) return
