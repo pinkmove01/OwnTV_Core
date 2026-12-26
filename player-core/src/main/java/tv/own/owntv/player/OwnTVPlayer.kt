@@ -3113,6 +3113,9 @@ class OwnTVPlayer(
             // switch, while the old session still counts). Let FFmpeg retry those itself instead of
             // EOF-ing the stream — the demuxer cache rides over the gap with no visible interruption.
             setOptionString("stream-lavf-o", STREAM_RECONNECT_OPTIONS)
+            // Custom TV버전06: HLS starts on the highest-bitrate variant (mpv's own default is max;
+            // stated explicitly so a build or profile cannot leave it on a lower stream).
+            setOptionString("hls-bitrate", "max")
             setOptionString("user-agent", HttpClient.DEFAULT_USER_AGENT)
             setOptionString("sub-scale-with-window", "yes")
             // Subtitle appearance — applied at init so the very first subtitle of the session

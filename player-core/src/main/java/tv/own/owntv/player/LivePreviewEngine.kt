@@ -12,6 +12,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import tv.own.owntv.core.player.PlayerBudget
 import tv.own.owntv.core.player.SurroundMode
 import tv.own.owntv.core.settings.LiveBuffer
@@ -1883,6 +1884,8 @@ class LivePreviewEngine(
             .apply {
                 if (height == null) clearVideoSizeConstraints() else setMaxVideoSize(Int.MAX_VALUE, height)
                 clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+                // Custom TV버전06: Auto = highest playable quality at once; a manual Quality pick wins.
+                setForceHighestSupportedBitrate(pick == null)
                 pick?.let { VideoQuality.overrideFor(p.currentTracks, it) }?.let { addOverride(it) }
             }
             .build()
@@ -3534,6 +3537,10 @@ class LivePreviewEngine(
             setParameters(
                 buildUponParameters()
                     .setTunnelingEnabled(tunneled)
+                    // Custom TV버전06: start a live channel on the highest bitrate the decoder can
+                    // play right away, not a low variant that has to step up. A manual Quality pick
+                    // releases the force (see applyMaxVideoHeight).
+                    .setForceHighestSupportedBitrate(true)
                     .setAllowInvalidateSelectionsOnRendererCapabilitiesChange(FfmpegAudio.switchedOn),
             )
         }
@@ -3542,6 +3549,8 @@ class LivePreviewEngine(
             .setTrackSelector(trackSelector)
             .setMediaSourceFactory(DefaultMediaSourceFactory(httpDataSourceFor(currentUa)))
             .setLoadControl(loadControl)
+            // Custom TV버전06: high initial bandwidth estimate so the first ABR pick is the best one.
+            .setBandwidthMeter(DefaultBandwidthMeter.Builder(context).setInitialBitrateEstimate(HIGH_QUALITY_START_BITRATE_ESTIMATE_LIVE).build())
             .setAudioAttributes(OWNTV_MEDIA_AUDIO, false)
         // A new player gets a new DRM provider, and the media-source factories are rebuilt around it on
         // the next load (they are otherwise kept across players, keyed only on the UA and headers).
@@ -4066,3 +4075,5 @@ private object HttpEvictor {
         }
     }
 }
+
+private const val HIGH_QUALITY_START_BITRATE_ESTIMATE_LIVE = 100_000_000L

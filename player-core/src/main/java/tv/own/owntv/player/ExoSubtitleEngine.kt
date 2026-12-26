@@ -20,6 +20,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import tv.own.owntv.core.network.HttpClient
@@ -725,6 +726,11 @@ class ExoSubtitleEngine(
             parameters = buildUponParameters()
                 .setPreferredAudioLanguage(prefAudioLang.takeIf { it.isNotBlank() })
                 .setPreferredTextLanguage(prefSubLang.takeIf { it.isNotBlank() })
+                // Custom TV버전06: start VOD on the best picture immediately instead of ramping up
+                // through 480p → 720p → 1080p. The highest bitrate track the device can decode wins
+                // (with a high initial bandwidth estimate so the first pick is already the top one);
+                // a manual Quality pick below turns this off (see applyVideoQuality).
+                .setForceHighestSupportedBitrate(true)
                 // Re-pick passthrough vs decode when the audio output changes mid-film (soundbar wakes).
                 // Part of the FFmpeg audio path: with that setting off, the audio decoder stays as first picked.
                 .setAllowInvalidateSelectionsOnRendererCapabilitiesChange(FfmpegAudio.switchedOn)
@@ -766,6 +772,9 @@ class ExoSubtitleEngine(
             )
             .setLoadControl(loadControl)
             .setTrackSelector(trackSelector)
+            // Custom TV버전06: a high starting bandwidth estimate — the first ABR pick is the top
+            // variant instead of a low one that has to ramp up.
+            .setBandwidthMeter(DefaultBandwidthMeter.Builder(context).setInitialBitrateEstimate(HIGH_QUALITY_START_BITRATE_ESTIMATE).build())
             .setAudioAttributes(OWNTV_MEDIA_AUDIO, false)
             .build()
             .apply {
@@ -953,6 +962,9 @@ class ExoSubtitleEngine(
             .apply {
                 if (cap == null) clearVideoSizeConstraints() else setMaxVideoSize(Int.MAX_VALUE, cap)
                 clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+                // Custom TV버전06: Auto starts on the highest playable quality at once; an explicit
+                // Quality pick keeps its own track (below) and releases the force.
+                setForceHighestSupportedBitrate(pick == null)
                 pick?.let { VideoQuality.overrideFor(p.currentTracks, it) }?.let { addOverride(it) }
             }
             .build()
@@ -1339,10 +1351,12 @@ class ExoSubtitleEngine(
 
     fun release() = stop()
 
-    private companion object {
+private companion object {
         /** About half a second of video at 50–60 fps. */
         const val FPS_CHECK_EVERY_FRAMES = 30
         const val TAG = "ExoSubtitleEngine"
+        /** Custom TV버전06: initial bandwidth estimate that makes the first ABR pick the top variant. */
+        const val HIGH_QUALITY_START_BITRATE_ESTIMATE = 100_000_000L
         /** Byte caps for [targetBufferBytes]; [BASE_BUFFER_MS] is the lowest RAM tier's duration target. */
         const val TARGET_BUFFER_BYTES = 24 * 1024 * 1024
         const val LOW_RAM_TARGET_BYTES = 16 * 1024 * 1024
