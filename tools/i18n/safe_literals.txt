@@ -7631,6 +7631,7 @@
 5	technical	player-core/src/main/java/tv/own/owntv/player/OwnTVPlayer.kt	height
 3	technical	player-core/src/main/java/tv/own/owntv/player/OwnTVPlayer.kt	hevc
 1	technical	player-core/src/main/java/tv/own/owntv/player/OwnTVPlayer.kt	hlg
+1	technical	player-core/src/main/java/tv/own/owntv/player/OwnTVPlayer.kt	hls-bitrate
 1	technical	player-core/src/main/java/tv/own/owntv/player/OwnTVPlayer.kt	http-header-fields
 1	technical	player-core/src/main/java/tv/own/owntv/player/OwnTVPlayer.kt	http-proxy
 1	uri	player-core/src/main/java/tv/own/owntv/player/OwnTVPlayer.kt	http://
@@ -7660,6 +7661,7 @@
 2	technical	player-core/src/main/java/tv/own/owntv/player/OwnTVPlayer.kt	loadfile
 1	log	player-core/src/main/java/tv/own/owntv/player/OwnTVPlayer.kt	lowSpec=${budget.lowSpec} direct=${useDirect()} hwdec=${getPropertyString("hwdec")}
 1	technical	player-core/src/main/java/tv/own/owntv/player/OwnTVPlayer.kt	manual engine toggle
+1	technical	player-core/src/main/java/tv/own/owntv/player/OwnTVPlayer.kt	max
 1	log	player-core/src/main/java/tv/own/owntv/player/OwnTVPlayer.kt	measured fps: est-vf-fps=$current -> ${snapped}fps (no container-fps)
 2	technical	player-core/src/main/java/tv/own/owntv/player/OwnTVPlayer.kt	mediacodec
 1	technical	player-core/src/main/java/tv/own/owntv/player/OwnTVPlayer.kt	mediacodec-copy
